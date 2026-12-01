@@ -38,12 +38,8 @@ def preview(db, ids):
     }
 
 
-def remove(db, ids, user, confirmation=None):
-    if not is_admin(user):
-        raise HTTPException(403, "Silme için yönetici yetkisi gerekli")
-    rows, addresses, token = selection(db, ids, lock=True)
-    if confirmation is not None and token != confirmation:
-        raise HTTPException(409, "VLAN değişti; silme önizlemesini yenileyin")
+def clear_addresses(db, ids, addresses):
+    """Cancel old IPAM work and remove assignments in the caller's transaction."""
     for job in db.scalars(
         select(m.Job)
         .where(
@@ -59,6 +55,15 @@ def remove(db, ids, user, confirmation=None):
         if job.status == "queued":
             job.status, job.active_key, job.finished_at = "cancelled", None, now()
     db.execute(delete(m.IPAddress).where(m.IPAddress.vlan_id.in_(ids)))
+
+
+def remove(db, ids, user, confirmation=None):
+    if not is_admin(user):
+        raise HTTPException(403, "Silme için yönetici yetkisi gerekli")
+    rows, addresses, token = selection(db, ids, lock=True)
+    if confirmation is not None and token != confirmation:
+        raise HTTPException(409, "VLAN değişti; silme önizlemesini yenileyin")
+    clear_addresses(db, ids, addresses)
     for row in rows:
         audit(db, user, "delete", "vlans", row.id, "VLAN ve bağlı IPAM kayıtları silindi")
         db.delete(row)

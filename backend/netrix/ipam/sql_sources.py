@@ -253,6 +253,11 @@ async def scan_vlan(job_id):
             from ..services import lock_vrf
 
             lock_vrf(db, vlan.vrf_id)
+            # A prefix reset may have committed while this writer waited for the VRF.
+            db.refresh(job)
+            db.refresh(vlan)
+            if job.cancel_requested or vlan_inputs(vlan) != vlan_inputs(context.vlan):
+                raise Cancelled()
             stored = set(
                 db.scalars(
                     select(m.GatewayBinding.address).where(

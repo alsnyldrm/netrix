@@ -226,9 +226,12 @@ def observe(db, prefix, address, source, source_key, data, *, create=True):
     ):
         return None
     lock_vrf(db, prefix.vrf_id)
-    # A collector may have read the prefix before the operator deleted it.
-    # A locking read observes the current row even under MariaDB REPEATABLE READ.
-    if not db.scalar(select(m.VLAN.id).where(m.VLAN.id == prefix.id).with_for_update()):
+    # A collector may have read the prefix before deletion or a CIDR reset.
+    # Compare raw columns so an existing ORM snapshot cannot hide the change.
+    current = db.execute(
+        select(m.VLAN.cidr, m.VLAN.vrf_id).where(m.VLAN.id == prefix.id).with_for_update()
+    ).first()
+    if current is None or tuple(current) != (prefix.cidr, prefix.vrf_id):
         return None
     row = db.scalar(
         select(m.IPAddress).where(m.IPAddress.vrf_id == prefix.vrf_id, m.IPAddress.address == str(ip))

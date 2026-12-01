@@ -554,3 +554,18 @@ manuel IP ping yanıtından bağımsız aktif filtreye ve kullanım sayısına d
 Ping yeşil/kırmızı, kaynak Ping olarak gösterilir. Sonuç sütunu ve VLAN sonuç
 düğmesi gösterilmez. Public liste okuması fiziksel topolojiyi hazırlamaz, eski
 Local çözümleme sonuçlarını kullanmaz. Eski kanonik kaynaklar silinmez.
+
+## VLAN CIDR değişikliğinde IP kayıtlarını sıfırlama — 1 Aralık 2026
+
+VLAN ekleme/düzenlemede mevcut CIDR değiştirilebilir. Kaydetme, yeni kapsamı
+ve o VLAN'a bağlı **tüm** IP kayıtlarının silinmesini tek transaction içinde uygular;
+yeni bloğun içinde kalan manuel veya otomatik IP kayıtları da temizlenir.
+Bağlı sonuç, kaynak referansı ve ping kayıtları FK kurallarıyla temizlenir.
+Envanter cihazları, kanonik gateway/switch/VMware/DHCP verisi ve diğer VLAN'lar korunur.
+Çakışan veya geçersiz CIDR reddedildiğinde hiçbir kayıt temizlenmez.
+
+Eski VLAN ping/tarama işleri ve bağlı tek-IP işleri iptal edilir; eski CIDR
+snapshot'ıyla gelen gözlem tekrar IP oluşturamaz. Kaydetmek tarama başlatmaz.
+Sonraki yetkili tarama yeni kapsamı kullanarak IP kayıtlarını yeniden oluşturur.
+CIDR değişmeden yapılan düzenlemeler IP'leri korur. Yalnız VRF değişikliği mevcut
+atama uyumluluğu denetimine tabidir. Regresyon: `tests/test_vlan_prefix_reset.py`.

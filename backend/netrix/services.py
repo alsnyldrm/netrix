@@ -220,9 +220,10 @@ def validate_relations(db, name, data, row_id=None, *, lock=True):
             other = ipaddress.ip_network(prefix.cidr)
             if other.version == network.version and other.overlaps(network):
                 raise HTTPException(409, "VLAN IP blokları çakışıyor")
-        if row_id and (
-            get(db, m.VLAN, row_id).cidr != data["cidr"]
-            or get(db, m.VLAN, row_id).vrf_id != data["vrf_id"]
+        if (
+            row_id
+            and get(db, m.VLAN, row_id).cidr == data["cidr"]
+            and (get(db, m.VLAN, row_id).vrf_id != data["vrf_id"])
         ):
             for address in db.scalars(select(m.IPAddress).where(m.IPAddress.vlan_id == row_id)):
                 if data["vrf_id"] != address.vrf_id or ipaddress.ip_address(address.address) not in network:
@@ -361,7 +362,28 @@ def save_resource(db, name, payload, user, row_id=None, *, commit=True, manual_f
         model_profiles = normalized
         if set(model_profiles.values()) - set(data["credential_ids"]):
             raise HTTPException(422, "Cihaz modeli için kapsamda seçili bir SNMP profili kullanın")
-    validate_relations(db, name, data, row_id)
+    # Serialize prefix resets with collectors before inspecting their current scope.
+    prefix_reset = name == "vlans" and row_id and row.cidr != data["cidr"]
+    if prefix_reset:
+        for vrf in sorted({row.vrf_id, data["vrf_id"]}):
+            lock_vrf(db, vrf)
+        db.refresh(row, with_for_update=True)
+    validate_relations(db, name, data, row_id, lock=not prefix_reset)
+    if name == "vlans" and row_id and row.cidr != data["cidr"]:
+        from .ipam.vlan_deletion import clear_addresses
+
+        address_ids = list(db.scalars(select(m.IPAddress.id).where(m.IPAddress.vlan_id == row_id)))
+        clear_addresses(db, [row_id], address_ids)
+        audit(
+            db,
+            user,
+            "update",
+            "vlans",
+            row_id,
+            f"CIDR {row.cidr} → {data['cidr']}; {len(address_ids)} IP kaydı temizlendi",
+        )
+        row.last_ping_at = None
+        row.last_discovery_at = None
     if name == "devices" and (
         not row_id or row.management_ip != data["management_ip"] or row.vrf_id != data["vrf_id"]
     ):
