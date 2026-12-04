@@ -831,3 +831,28 @@
   margin-top: 8px;
   font-size: 0.8rem;
 }
+
+/* Keep minimized sessions aligned with the active navigation layout. */
+@media (min-width: 761px) {
+  :root[data-design="lumelle"] .app-shell .ssh-dock {
+    left: calc(var(--sidebar-w) + 32px);
+    right: 24px;
+  }
+
+  :root[data-design="lumelle"][data-navigation-layout="right"]
+    .app-shell
+    .ssh-dock {
+    left: 16px;
+    right: calc(var(--sidebar-w) + 32px);
+  }
+
+  :is(
+      :root[data-design="lumelle"][data-navigation-layout="top"],
+      :root[data-design="lumelle"][data-navigation-layout="top-tabs"]
+    )
+    .app-shell
+    .ssh-dock {
+    left: 14px;
+    right: 14px;
+  }
+}
